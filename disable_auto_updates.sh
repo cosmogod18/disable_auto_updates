@@ -5,7 +5,7 @@ systemctl stop unattended-upgrades 2>/dev/null
 systemctl disable unattended-upgrades 2>/dev/null
 
 echo "[+] Disabling apt periodic updates..."
-cat < /etc/apt/apt.conf.d/20auto-upgrades
+tee /etc/apt/apt.conf.d/20auto-upgrades > /dev/null << 'EOF'
 APT::Periodic::Update-Package-Lists "0";
 APT::Periodic::Download-Upgradeable-Packages "0";
 APT::Periodic::AutocleanInterval "0";
@@ -22,7 +22,7 @@ systemctl disable apt-daily-upgrade.service apt-daily-upgrade.timer 2>/dev/null
 systemctl mask apt-daily.service apt-daily.timer 2>/dev/null
 systemctl mask apt-daily-upgrade.service apt-daily-upgrade.timer 2>/dev/null
 
-echo "[+] Removing unattended-upgrades package (optional but recommended)..."
+echo "[+] Removing unattended-upgrades..."
 apt-get -y remove unattended-upgrades
 
 echo "[+] Done. All automatic updates are disabled."
