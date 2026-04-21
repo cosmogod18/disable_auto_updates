@@ -1,26 +1,45 @@
 #!/bin/bash
 
-echo "[+] Disabling unattended-upgrades..."
-systemctl stop unattended-upgrades 2>/dev/null
-systemctl disable unattended-upgrades 2>/dev/null
+# disable_auto_updates.sh
+# Disables all automatic updates on Ubuntu 24
 
-echo "[+] Disabling apt periodic updates..."
-echo 'APT::Periodic::Update-Package-Lists "0";' > /etc/apt/apt.conf.d/20auto-upgrades
-echo 'APT::Periodic::Download-Upgradeable-Packages "0";' >> /etc/apt/apt.conf.d/20auto-upgrades
-echo 'APT::Periodic::AutocleanInterval "0";' >> /etc/apt/apt.conf.d/20auto-upgrades
-echo 'APT::Periodic::Unattended-Upgrade "0";' >> /etc/apt/apt.conf.d/20auto-upgrades
+set -e
 
-echo "[+] Masking apt daily services..."
-systemctl stop apt-daily.service apt-daily.timer 2>/dev/null
-systemctl stop apt-daily-upgrade.service apt-daily-upgrade.timer 2>/dev/null
+# Must run as root
+if [[ $EUID -ne 0 ]]; then
+  echo "❌ Please run as root: sudo bash $0"
+  exit 1
+fi
 
-systemctl disable apt-daily.service apt-daily.timer 2>/dev/null
-systemctl disable apt-daily-upgrade.service apt-daily-upgrade.timer 2>/dev/null
+echo "🔧 Disabling automatic updates on Ubuntu..."
 
-systemctl mask apt-daily.service apt-daily.timer 2>/dev/null
-systemctl mask apt-daily-upgrade.service apt-daily-upgrade.timer 2>/dev/null
+# 1. Stop and disable unattended-upgrades service
+echo "[1/3] Disabling unattended-upgrades service..."
+systemctl stop unattended-upgrades 2>/dev/null || true
+systemctl disable unattended-upgrades 2>/dev/null || true
 
-echo "[+] Removing unattended-upgrades..."
-apt-get -y remove unattended-upgrades
+# 2. Stop and disable APT timers
+echo "[2/3] Disabling APT daily timers..."
+systemctl stop apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
+systemctl disable apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 
-echo "[+] Done. All automatic updates are disabled."
+# 3. Write APT periodic config
+echo "[3/3] Updating APT auto-upgrade config..."
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<EOF
+APT::Periodic::Update-Package-Lists "0";
+APT::Periodic::Download-Upgradeable-Packages "0";
+APT::Periodic::AutocleanInterval "0";
+APT::Periodic::Unattended-Upgrade "0";
+EOF
+
+echo ""
+echo "✅ Done! Verifying status..."
+echo "-------------------------------------------"
+for unit in apt-daily.timer apt-daily-upgrade.timer unattended-upgrades; do
+  STATUS=$(systemctl is-active "$unit" 2>/dev/null || echo "inactive")
+  ENABLED=$(systemctl is-enabled "$unit" 2>/dev/null || echo "disabled")
+  printf "%-35s active=%-10s enabled=%s\n" "$unit" "$STATUS" "$ENABLED"
+done
+echo "-------------------------------------------"
+echo "⚠️  Remember to run updates manually:"
+echo "    sudo apt update && sudo apt upgrade"
